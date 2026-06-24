@@ -73,5 +73,35 @@ PATH="$FAIL_BIN:$PATH" "$GH_ISSUE" __refresh "$R1" 999 "$cf3"
 [ -f "$cf3" ] && ok "refresh: negative cache file exists" || bad "refresh: negative cache file exists" "exists" "missing"
 assert_eq "refresh: negative cache empty" "" "$(cat "$cf3")"
 
+# ---- Task 3: main path ----
+# Fresh cache is read verbatim with NO gh call.
+: > "$GH_CALLS"
+cf4="$("$GH_ISSUE" __cachefile "$R1" 123)"
+mkdir -p "$(dirname "$cf4")"
+printf 'Cached title' > "$cf4"   # touch sets mtime = now -> fresh
+assert_eq "main: reads fresh cache" "Cached title" "$("$GH_ISSUE" "$R1")"
+assert_eq "main: fresh cache makes no gh call" "0" "$(wc -l < "$GH_CALLS" | tr -d ' ')"
+
+# No number -> empty, no gh call.
+: > "$GH_CALLS"
+assert_eq "main: no number -> empty" "" "$("$GH_ISSUE" "$R2")"
+assert_eq "main: no number makes no gh call" "0" "$(wc -l < "$GH_CALLS" | tr -d ' ')"
+
+# Missing cache + SYNC -> fetches and prints title (verifies number extraction end-to-end).
+: > "$GH_CALLS"
+R5="$WORK/r5"; mkrepo "$R5" "feature/issue-456-thing" "repo5"
+out="$(GH_ISSUE_SYNC=1 "$GH_ISSUE" "$R5")"   # first run populates cache (prints nothing yet)
+out="$("$GH_ISSUE" "$R5")"                    # now cache is fresh
+assert_eq "main: sync fetch then read" "Title for #456" "$out"
+
+# Negative cache suppresses repeat gh calls within TTL.
+: > "$GH_CALLS"
+R6="$WORK/r6"; mkrepo "$R6" "bug-777" "repo6"
+PATH="$FAIL_BIN:$PATH" GH_ISSUE_SYNC=1 "$GH_ISSUE" "$R6" >/dev/null  # 1 failed gh call
+first="$(wc -l < "$GH_CALLS" | tr -d ' ')"
+"$GH_ISSUE" "$R6" >/dev/null                                         # fresh empty cache -> no call
+second="$(wc -l < "$GH_CALLS" | tr -d ' ')"
+assert_eq "main: negative cache suppresses refetch" "$first" "$second"
+
 printf '\n%d passed, %d failed\n' "$pass" "$fail"
 [ "$fail" -eq 0 ]

@@ -53,11 +53,40 @@ cmd_refresh() { # <dir> <num> <cachefile> — synchronous fetch worker
   mv "$tmp" "$cache_file" 2>/dev/null || rm -f "$tmp"
 }
 
+cmd_main() { # <dir> — the status command
+  local dir="${1:-$PWD}" num cache_file ttl lock
+  num="$(detect_issue "$dir")"
+  [ -n "$num" ] || return 0
+  cache_file="$(cmd_cachefile "$dir" "$num")"
+  mkdir -p "$(dirname "$cache_file")" 2>/dev/null
+  ttl="$(get_ttl)"
+
+  if [ -f "$cache_file" ] && fresh "$cache_file" "$ttl"; then
+    cat "$cache_file"
+    return 0
+  fi
+
+  # Stale or missing: show whatever we have, then refresh.
+  [ -f "$cache_file" ] && cat "$cache_file"
+
+  if [ -n "${GH_ISSUE_SYNC:-}" ]; then
+    cmd_refresh "$dir" "$num" "$cache_file"
+    return 0
+  fi
+
+  lock="$cache_file.lock"
+  if [ -d "$lock" ] && ! fresh "$lock" "$ttl"; then rm -rf "$lock"; fi
+  if mkdir "$lock" 2>/dev/null; then
+    ( cmd_refresh "$dir" "$num" "$cache_file"; rmdir "$lock" 2>/dev/null ) >/dev/null 2>&1 &
+  fi
+  return 0
+}
+
 # --- dispatch --------------------------------------------------------------
 
 case "${1:-}" in
   __detect)    shift; detect_issue "$@" ;;
   __cachefile) shift; cmd_cachefile "$@" ;;
   __refresh)   shift; cmd_refresh "$@" ;;
-  *) : ;;  # cmd_main added in Task 3
+  *) cmd_main "$@" ;;
 esac
