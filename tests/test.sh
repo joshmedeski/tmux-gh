@@ -103,6 +103,13 @@ first="$(wc -l < "$GH_CALLS" | tr -d ' ')"
 second="$(wc -l < "$GH_CALLS" | tr -d ' ')"
 assert_eq "main: negative cache suppresses refetch" "$first" "$second"
 
+# Space-path regression: cmd_main must handle a path containing a space.
+: > "$GH_CALLS"
+R_SPACE="$WORK/repos/path with space"; mkrepo "$R_SPACE" "josh/fix-88-bar" "repo-space"
+GH_ISSUE_SYNC=1 "$GH_ISSUE" "$R_SPACE" >/dev/null   # first run populates cache
+out_space="$("$GH_ISSUE" "$R_SPACE")"                # second run reads fresh cache
+assert_eq "main: space in path -> correct title" "Title for #88" "$out_space"
+
 # ---- Task 4: tmux entry registers @gh_issue ----
 # Stub `tmux` to capture the `set -g @gh_issue <value>` it receives.
 TMUX_OUT="$WORK/tmux_set"; : > "$TMUX_OUT"

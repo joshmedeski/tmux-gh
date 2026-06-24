@@ -20,7 +20,7 @@ get_ttl() { # -> ttl seconds (@gh-issue-ttl or 300)
   local v=300 t
   if command -v tmux >/dev/null 2>&1; then
     t="$(tmux show -gqv @gh-issue-ttl 2>/dev/null)"
-    [ -n "$t" ] && v="$t"
+    case "$t" in (''|*[!0-9]*) ;; (*) v="$t" ;; esac
   fi
   printf '%s' "$v"
 }
@@ -37,12 +37,14 @@ cmd_cachefile() { # <dir> <num> -> cache file path
   local dir="$1" num="$2" url key_src hash
   url="$(git -C "$dir" config --get remote.origin.url 2>/dev/null)"
   key_src="${url:-$dir}"
-  hash="$(printf '%s' "$key_src" | shasum 2>/dev/null | cut -c1-8)"
+  hash="$(printf '%s' "$key_src" | { shasum 2>/dev/null || sha1sum 2>/dev/null || md5sum 2>/dev/null; } | cut -c1-8)"
+  [ -n "$hash" ] || return 0
   printf '%s/tmux-gh/%s-%s' "${TMPDIR:-/tmp}" "$hash" "$num"
 }
 
 cmd_refresh() { # <dir> <num> <cachefile> — synchronous fetch worker
   local dir="$1" num="$2" cache_file="$3" tmp title
+  mkdir -p "$(dirname "$cache_file")" 2>/dev/null
   tmp="$cache_file.tmp.$$"
   if title="$(cd "$dir" 2>/dev/null && gh issue view "$num" --json title -q .title 2>/dev/null)" \
      && [ -n "$title" ]; then
