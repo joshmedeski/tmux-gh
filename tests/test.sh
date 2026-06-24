@@ -103,5 +103,18 @@ first="$(wc -l < "$GH_CALLS" | tr -d ' ')"
 second="$(wc -l < "$GH_CALLS" | tr -d ' ')"
 assert_eq "main: negative cache suppresses refetch" "$first" "$second"
 
+# ---- Task 4: tmux entry registers @gh_issue ----
+# Stub `tmux` to capture the `set -g @gh_issue <value>` it receives.
+TMUX_OUT="$WORK/tmux_set"; : > "$TMUX_OUT"
+cat > "$STUB_BIN/tmux" <<EOF
+#!/usr/bin/env bash
+if [ "\$1" = "set" ]; then echo "\$@" >> "$TMUX_OUT"; fi
+EOF
+chmod +x "$STUB_BIN/tmux"
+bash "$SCRIPT_DIR/../gh.tmux"
+grep -q '@gh_issue' "$TMUX_OUT" && ok "tmux: sets @gh_issue" || bad "tmux: sets @gh_issue" "@gh_issue set" "not set"
+grep -q 'gh-issue.sh' "$TMUX_OUT" && ok "tmux: points at gh-issue.sh" || bad "tmux: points at gh-issue.sh" "gh-issue.sh ref" "missing"
+grep -q 'pane_current_path' "$TMUX_OUT" && ok "tmux: passes pane path" || bad "tmux: passes pane path" "pane_current_path" "missing"
+
 printf '\n%d passed, %d failed\n' "$pass" "$fail"
 [ "$fail" -eq 0 ]
