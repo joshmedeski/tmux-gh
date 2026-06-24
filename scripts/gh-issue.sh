@@ -41,10 +41,23 @@ cmd_cachefile() { # <dir> <num> -> cache file path
   printf '%s/tmux-gh/%s-%s' "${TMPDIR:-/tmp}" "$hash" "$num"
 }
 
+cmd_refresh() { # <dir> <num> <cachefile> — synchronous fetch worker
+  local dir="$1" num="$2" cache_file="$3" tmp title
+  tmp="$cache_file.tmp.$$"
+  if title="$(cd "$dir" 2>/dev/null && gh issue view "$num" --json title -q .title 2>/dev/null)" \
+     && [ -n "$title" ]; then
+    printf '%s' "$title" > "$tmp"
+  else
+    : > "$tmp"  # negative cache
+  fi
+  mv "$tmp" "$cache_file" 2>/dev/null || rm -f "$tmp"
+}
+
 # --- dispatch --------------------------------------------------------------
 
 case "${1:-}" in
   __detect)    shift; detect_issue "$@" ;;
   __cachefile) shift; cmd_cachefile "$@" ;;
+  __refresh)   shift; cmd_refresh "$@" ;;
   *) : ;;  # cmd_main added in Task 3
 esac

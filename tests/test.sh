@@ -52,5 +52,26 @@ esac
 assert_eq "cachefile: stable" "$cf" "$("$GH_ISSUE" __cachefile "$R1" 123)"
 [ "$cf" != "$("$GH_ISSUE" __cachefile "$R2" 123)" ] && ok "cachefile: repo-scoped" || bad "cachefile: repo-scoped" "differs" "same"
 
+# ---- Task 2: refresh worker ----
+: > "$GH_CALLS"
+cf2="$("$GH_ISSUE" __cachefile "$R1" 123)"
+mkdir -p "$(dirname "$cf2")"
+"$GH_ISSUE" __refresh "$R1" 123 "$cf2"
+assert_eq "refresh: writes title" "Title for #123" "$(cat "$cf2")"
+assert_eq "refresh: called gh once" "1" "$(wc -l < "$GH_CALLS" | tr -d ' ')"
+
+# Failing gh -> empty (negative) cache file that still exists.
+FAIL_BIN="$WORK/failbin"; mkdir -p "$FAIL_BIN"
+cat > "$FAIL_BIN/gh" <<'EOF'
+#!/usr/bin/env bash
+exit 1
+EOF
+chmod +x "$FAIL_BIN/gh"
+cf3="$("$GH_ISSUE" __cachefile "$R1" 999)"
+mkdir -p "$(dirname "$cf3")"
+PATH="$FAIL_BIN:$PATH" "$GH_ISSUE" __refresh "$R1" 999 "$cf3"
+[ -f "$cf3" ] && ok "refresh: negative cache file exists" || bad "refresh: negative cache file exists" "exists" "missing"
+assert_eq "refresh: negative cache empty" "" "$(cat "$cf3")"
+
 printf '\n%d passed, %d failed\n' "$pass" "$fail"
 [ "$fail" -eq 0 ]
